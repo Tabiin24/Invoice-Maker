@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoice maker</title>
+<meta name="description" content="Free invoice maker. Add your logo, fill in the details and save a professional A4 PDF invoice.">
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1614);--ink:light-dark(#10201c,#eaf3ee);--soft:light-dark(#53645f,#a3b5ae);--line:light-dark(#cfd9d5,#2f423c);--field:light-dark(#fff,#14211e);--desk:light-dark(#e4ebe8,#070e0c);--go:light-dark(#00463c,#e6f5c8);--on:light-dark(#fff,#00352d);--bad:light-dark(#b3321d,#ff8f7c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h2{font-size:22px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:none;padding:8px 14px;font-weight:500}
+button.main{background:var(--go);color:var(--on);border-color:var(--go);font-weight:600}
+button.plain{border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding-inline:6px}
+:focus-visible{outline:3px solid #ff6f59;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#00463c;color:#fff;padding:22px max(4vw,16px) 0}
+.top{display:flex;flex-wrap:wrap;gap:14px 40px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,44px)}
+.sum{display:flex;gap:28px;margin:0}
+.sum dt{font-size:14px;color:#cfe3da}.sum dd{margin:0;font-weight:600;font-size:20px;color:#e6f5c8;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:4px;margin-top:18px}
+nav button{border:0;border-radius:8px 8px 0 0;color:#fff;padding-inline:16px}
+nav button[aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:600}
+#eg{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:#e6f5c8;color:#00352d;padding:8px max(4vw,16px)}
+#eg button{border-color:#00352d;font-weight:600}
+</style>
+<header>
+  <div class="top">
+    <h1>Invoice maker</h1>
+    <dl class="sum"><div><dt>Waiting to be paid</dt><dd id="owed">£0.00</dd></div><div><dt>Paid</dt><dd id="paid">£0.00</dd></div></dl>
+  </div>
+  <nav aria-label="Views"><button id="v-edit">Edit</button><button id="v-look">Preview</button><button id="v-list">Saved</button></nav>
+</header>
+<div id="eg"><span>This is an example invoice, so nothing you change here is saved.</span><button id="own">Start my own</button></div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+#edit{padding:24px max(4vw,16px) 40px}
+fieldset{border:0;margin:0 0 30px;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+legend{font:700 20px/1.2 "Inter Tight",Inter,sans-serif;padding:0;margin-bottom:10px}
+label{display:block;font-size:14px;font-weight:500;color:var(--soft)}
+.w{grid-column:1/-1}
+input,select,textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:16px;font-weight:400}
+textarea{resize:vertical;min-height:88px}
+.item{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:8px 10px;padding-bottom:14px;border-bottom:1px solid var(--line);align-items:end}
+.item label:first-child{grid-column:1/-1}
+.sw{display:flex;gap:6px;margin-top:4px}
+.sw button{width:44px;min-height:44px;padding:0;border:3px solid var(--bg);border-radius:50%}
+.sw button[aria-pressed=true]{outline:3px solid var(--ink)}
+.drop{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:12px}
+.drop.over{border-color:#ff6f59}
+#thumb{height:96px;border-radius:8px;background:#fff;color:#53645f;border:1px solid var(--line);display:grid;place-items:center;font-size:14px;padding:8px}
+#thumb img{max-width:100%;max-height:78px;display:block}
+.pick{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:8px;background:var(--go);color:var(--on);font-weight:600;font-size:16px;cursor:pointer}
+#f-logo,#f-restore{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0;margin:0}
+.pick:has(+ #f-logo:focus-visible){outline:3px solid #ff6f59;outline-offset:2px}
+input[type=color]{padding:4px;cursor:pointer}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{font-size:14px;color:var(--soft);margin:8px 0 0}.bad{color:var(--bad)}
+</style>
+<main id="work">
+<form id="edit" autocomplete="off">
+  <fieldset><legend>Your brand</legend>
+    <div class="w drop" id="drop"><div id="thumb">No logo yet</div><div><label class="pick" for="f-logo" id="picktext">Upload logo</label><input id="f-logo" type="file" accept="image/*"><button type="button" class="plain" id="nologo">Remove</button><p class="note">PNG, JPEG, WebP or SVG. A see-through background looks best.</p></div></div>
+    <label>Logo size<select id="f-size" data-k="from.size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
+    <label>Any brand colour<input id="f-color" type="color" data-k="accent"></label>
+    <div class="w sw" id="sw" role="group" aria-label="Ready-made colours"></div>
+  </fieldset>
+  <fieldset><legend>Invoice</legend>
+    <label>Invoice number<input id="f-no" data-k="no"></label>
+    <label>Status<select id="f-status" data-k="status"><option value="draft">Draft</option><option value="sent">Sent</option><option value="paid">Paid</option></select></label>
+    <label>Invoice date<input id="f-issued" type="date" data-k="issued"></label>
+    <label>Payment due<input id="f-due" type="date" data-k="due"></label>
+    <label>Work done on (optional)<input id="f-supply" type="date" data-k="supply"></label>
+    <label>Currency<select id="f-cur" data-k="cur"><option value="GBP">£ Pounds</option><option value="EUR">€ Euros</option><option value="USD">$ US dollars</option></select></label>
+    <p class="note bad w" id="dup" hidden>Another saved invoice already has this number.</p>
+  </fieldset>
+  <fieldset><legend>Bill to</legend>
+    <label class="w">Client name<input id="f-cname" data-k="to.name" list="clients"></label><datalist id="clients"></datalist>
+    <label class="w">Address<textarea id="f-caddr" data-k="to.addr" rows="3"></textarea></label>
+    <label class="w">Email (optional)<input id="f-cemail" type="email" data-k="to.email"></label>
+  </fieldset>
+  <fieldset><legend>What you did</legend>
+    <div id="items" class="w" style="display:grid;gap:14px"></div>
+    <div class="w"><button type="button" id="add">Add a line</button></div>
+    <label>Discount %<input id="f-disc" inputmode="decimal" data-k="disc"></label>
+    <label>VAT<select id="f-vat" data-k="vat"><option value="">No VAT</option><option value="20">20% standard</option><option value="5">5% reduced</option><option value="0">0% zero-rated</option></select></label>
+    <label class="w" id="vatbox">Your VAT number<input id="f-vatno" data-k="from.vatNo"></label>
+  </fieldset>
+  <fieldset><legend>Your details</legend>
+    <p class="note w" style="margin:0">Remembered for your next invoice.</p>
+    <label class="w">Your name or business<input id="f-name" data-k="from.name"></label>
+    <label class="w">Address<textarea id="f-addr" data-k="from.addr" rows="3"></textarea></label>
+    <label>Email<input id="f-email" type="email" data-k="from.email"></label>
+    <label>Phone<input id="f-phone" type="tel" data-k="from.phone"></label>
+    <label class="w">Company number (limited companies)<input id="f-cono" data-k="from.coNo"></label>
+    <label class="w">How to pay you<textarea id="f-pay" data-k="from.pay" rows="4" placeholder="Account name, sort code, account number"></textarea></label>
+    <label class="w">Note at the bottom<textarea id="f-note" data-k="note" rows="2"></textarea></label>
+  </fieldset>
+</form>
+
+<style>
+#look{background:var(--desk);padding:24px max(4vw,16px) 40px}
+.paper{background:#fff;color:#14201d;max-width:720px;margin:16px auto 0;padding:clamp(20px,5vw,48px);box-shadow:0 2px 4px #0002,0 14px 34px #0003;font-size:14px;overflow-wrap:anywhere;color-scheme:light}
+.paper p{margin:0;white-space:pre-line}
+.paper .hd{display:flex;justify-content:space-between;gap:20px;align-items:start}
+.paper .big{overflow-wrap:normal;flex:none;max-width:50%;text-align:right;font:700 clamp(24px,5vw,34px)/1 "Inter Tight",Inter,sans-serif;color:var(--tt)}
+.paper img{max-width:min(100%,var(--lw));max-height:var(--lh);display:block;margin-bottom:10px}
+.paper .two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:26px 0}
+.paper b{font-weight:600}.paper small{font-size:13px;color:#5a6965;display:block}
+.paper table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.paper th{overflow-wrap:normal;font-size:13px;font-weight:600;text-align:right;padding:8px 6px;background:var(--ac);color:var(--ao)}
+.paper td{text-align:right;padding:9px 6px;border-bottom:1px solid #d9e0de;vertical-align:top;overflow-wrap:normal}
+.paper th:first-child,.paper td:first-child{text-align:left;overflow-wrap:anywhere;width:42%}
+.paper .tot{margin:14px 0 26px auto;width:min(100%,290px)}
+.paper .tot div{display:flex;justify-content:space-between;gap:12px;padding:4px 6px}
+.paper .tot .due{font-size:19px;font-weight:600;border-top:2px solid var(--ac);margin-top:6px;padding-top:9px}
+.bar{max-width:720px;margin:auto}
+@media(min-width:900px){#work{grid-template-columns:minmax(360px,5fr) 7fr}#look .in{position:sticky;top:16px}#v-look{display:none}}
+@media(max-width:899px){body[data-view=edit] #look,body[data-view=look] #edit{display:none}}
+body[data-view=list] #work{display:none}body:not([data-view=list]) #list{display:none}
+</style>
+<section id="look" aria-label="Preview"><div class="in">
+  <div class="bar"><div class="acts"><button class="main" id="pdf">Save as PDF</button><button id="mail">Copy email text</button><button id="new">New invoice</button></div>
+  <p class="note" id="msg" role="status"></p><p class="note" id="miss"></p></div>
+  <article class="paper" id="paper"></article>
+</div></section>
+</main>
+
+<style>
+#list{padding:28px max(4vw,16px) 60px;max-width:1100px;margin:auto}
+#list .hd{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:14px}
+#q{margin:0 0 8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:16px 0;border-top:1px solid var(--line)}
+.row strong{font-size:18px;font-weight:600}.row .amt{font-weight:600;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+.row span{color:var(--soft);font-size:15px}.row .st{text-align:right}.row .late{color:var(--bad);font-weight:600}
+.row .acts{grid-column:1/-1;margin-top:4px}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:420px;margin:auto;background:#10201c;color:#fff;border-radius:10px;padding:8px 8px 8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;box-shadow:0 8px 28px #0006}
+#toast button{border-color:#fff8}
+</style>
+<section id="list">
+  <div class="hd"><h2>Saved invoices</h2><button class="main" id="new2">New invoice</button></div>
+  <input id="q" type="search" placeholder="Search client or number" aria-label="Search saved invoices">
+  <div id="rows"></div>
+  <div class="acts" style="margin-top:28px"><button id="backup">Download backup</button><label class="pick" for="f-restore">Restore backup</label><input id="f-restore" type="file" accept=".json,application/json"></div>
+  <p class="note" id="bmsg" role="status">Invoices are kept only in this browser. Download a backup now and then, because clearing your browser data deletes them.</p>
+</section>
+<div id="toast" role="status" hidden><span></span><button id="undo">Undo</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+/* ---- sums and formatting ---- */
+const num=v=>{const n=parseFloat(String(v??'').replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0};
+const cents=x=>Math.round(+(x*100).toFixed(6));
+function totals(v){
+  const lines=v.items.map(i=>cents(num(i.q)*num(i.r)));
+  const sub=lines.reduce((a,b)=>a+b,0),disc=Math.round(sub*Math.min(100,Math.max(0,num(v.disc)))/100);
+  const vat=v.vat===''?0:Math.round((sub-disc)*num(v.vat)/100);
+  return{lines,sub,disc,vat,total:sub-disc+vat};
+}
+const SYM={GBP:'£',EUR:'€',USD:'$'};
+const money=(c,cur)=>(c<0?'-':'')+(SYM[cur]||'£')+(Math.abs(c)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const nice=s=>{if(!s)return'';const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
+
+const lum=h=>{const[a,b,c]=[1,3,5].map(i=>{const x=parseInt(h.slice(i,i+2),16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*a+.7152*b+.0722*c};
+const hex=h=>/^#[0-9a-f]{6}$/i.test(h||'')?h:'#00463c';
+const onCol=h=>lum(h)>.3?'#14201d':'#ffffff',titleCol=h=>lum(h)>.3?'#14201d':h;
+const LOGO={s:[30,14],m:[45,20],l:[70,32]};
+
+/* ---- PDF: A4, in millimetres ---- */
+const flat=s=>String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/\u00a0/g,' ');
+function makePDF(v,JsPDF,example){
+  const d=new JsPDF({unit:'mm',format:'a4'}),L=18,R=192,ac=hex(v.accent),t=totals(v),m=c=>money(c,v.cur);
+  const put=(s,x,y,o={})=>{d.setFont('helvetica',o.b?'bold':'normal').setFontSize(o.s||10).setTextColor(o.c||'#14201d');const a=d.splitTextToSize(flat(s),o.w||80);d.text(a,x,y,{align:o.a||'left'});return y+a.length*(o.s||10)*.45};
+  const f=v.from;let y=20,top=20;
+  if(f.logo){try{const p=d.getImageProperties(f.logo),[W,H]=LOGO[f.size]||LOGO.m,k=Math.min(W/p.width,H/p.height);d.addImage(f.logo,'PNG',L,14,p.width*k,p.height*k);y=14+p.height*k+7}catch{}}
+  y=put(f.name||'',L,y,{b:1,s:13,w:95})+.5;
+  for(const s of[f.addr,f.email,f.phone,f.coNo&&'Company number '+f.coNo,v.vat!==''&&f.vatNo&&'VAT number '+f.vatNo])if(s)y=put(s,L,y,{w:95});
+  top=put(example?'Example':v.vat!==''?'VAT invoice':'Invoice',R,24,{b:1,s:25,c:titleCol(ac),a:'right'});
+  y=Math.max(y,top)+10;
+  let a=put('Bill to',L,y,{s:9,c:'#5a6965'});a=put(v.to.name||'',L,a+1,{b:1,s:11});
+  for(const s of[v.to.addr,v.to.email])if(s)a=put(s,L,a,{});
+  let b=y;
+  for(const[k,s]of[['Invoice number',v.no],['Invoice date',nice(v.issued)],['Work done on',nice(v.supply)],['Payment due',nice(v.due)]])if(s){put(k,115,b,{c:'#5a6965'});b=put(s,R,b,{a:'right',w:45,b:k=='Payment due'})+1.5}
+  y=Math.max(a,b)+8;
+  const head=()=>{d.setFillColor(ac).rect(L,y,R-L,8,'F');for(const[s,x,al]of[['Description',L+3,'left'],['Qty',122,'right'],['Price',153,'right'],['Amount',R-3,'right']])put(s,x,y+5.4,{b:1,s:9.5,c:onCol(ac),a:al});y+=8};
+  const room=h=>{if(y+h>280){d.addPage();y=20;return true}};
+  head();
+  v.items.forEach((i,n)=>{
+    d.setFont('helvetica','normal').setFontSize(10);
+    const h=d.splitTextToSize(flat(i.d),82).length*4.5+5;
+    if(room(h))head();
+    put(i.d,L+3,y+6,{w:82});put(String(num(i.q)),122,y+6,{a:'right'});put(m(cents(num(i.r))),153,y+6,{a:'right'});put(m(t.lines[n]),R-3,y+6,{a:'right'});
+    y+=h;d.setDrawColor('#d9e0de').setLineWidth(.2).line(L,y,R,y);
+  });
+  room(42);y+=8;
+  const line=(k,s)=>{put(k,125,y,{});put(s,R-3,y,{a:'right'});y+=6};
+  if(t.disc||v.vat!=='')line('Subtotal',m(t.sub));
+  if(t.disc)line('Discount '+num(v.disc)+'%',m(-t.disc));
+  if(v.vat!=='')line('VAT '+v.vat+'%',m(t.vat));
+  d.setDrawColor(ac).setLineWidth(.6).line(125,y-2,R,y-2);y+=5;
+  put(v.status=='paid'?'Total paid':'Total due',125,y,{b:1,s:13});put(m(t.total),R-3,y,{b:1,s:13,a:'right'});y+=14;
+  for(const[k,s]of[['How to pay',f.pay],['',v.note]])if(s){
+    d.setFont('helvetica','normal').setFontSize(10);
+    room(d.splitTextToSize(flat(s),150).length*4.5+8);
+    if(k)y=put(k,L,y,{b:1})+1;y=put(s,L,y,{w:150})+5;
+  }
+  const n=d.getNumberOfPages();if(n>1)for(let p=1;p<=n;p++){d.setPage(p);put((v.no||'')+'  page '+p+' of '+n,R,290,{s:8.5,c:'#5a6965',a:'right'})}
+  return d;
+}
+
+/* ---- data ---- */
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),copy=o=>JSON.parse(JSON.stringify(o));
+const COL=['#00463c','#0b4f8a','#7a1f4b','#b3321d','#222222'],KEY='invoice-maker-1';
+const blankFrom=()=>({name:'',addr:'',email:'',phone:'',vatNo:'',coNo:'',pay:'',logo:'',size:'m'});
+const example={id:'example',no:'INV-001',status:'draft',issued:day(),due:day(14),supply:'',cur:'GBP',to:{name:'Harbour Lane Bakery',addr:'12 Harbour Lane\nBristol\nBS1 0AA',email:'hello@example.com'},items:[{d:'Website design, five pages',q:'1',r:'450'},{d:'Product photography, per hour',q:'3',r:'35'},{d:'Hosting set-up',q:'1',r:'60'}],disc:'',vat:'',note:'Thank you for your business.',accent:COL[0],from:{...blankFrom(),name:'Your business name',addr:'Your street\nYour town\nPostcode',email:'you@example.com',pay:'Bank transfer\nSort code 00-00-00\nAccount 00000000'}};
+let S={docs:{},open:''},cur=copy(example),gone=null,view='edit';
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.docs)S=x}catch{}
+let stored=true;
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));stored=true}catch{stored=false}};
+const all=()=>Object.values(S.docs).filter(x=>x.id!=='defaults').sort((a,b)=>(b.made||0)-(a.made||0));
+for(const v of Object.values(S.docs))if(v.from)v.from={...blankFrom(),...v.from};
+const isEg=()=>cur.id==='example';
+
+const touch=()=>keep();
+function save(){
+  if(isEg())return;
+  S.docs[cur.id]=copy(cur);S.docs.defaults={id:'defaults',from:copy(cur.from),accent:cur.accent,cur:cur.cur,vat:cur.vat,note:cur.note};S.open=cur.id;
+  touch(cur.id);touch('defaults');say(stored?'Saved in this browser':'This browser is blocking storage, so save a PDF before you leave.');
+}
+function nextNo(){
+  const last=all()[0]?.no;if(!last)return'INV-001';
+  const used=new Set(all().map(x=>x.no));let s=last;
+  do{const n=s.replace(/(\d+)(?!.*\d)/,x=>String(+x+1).padStart(x.length,'0'));s=n===s?s+'-2':n}while(used.has(s));
+  return s;
+}
+function fresh(from){
+  const d=S.docs.defaults||(isEg()?{accent:cur.accent,from:{...blankFrom(),logo:cur.from.logo,size:cur.from.size}}:{});
+  cur={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),made:Date.now(),no:nextNo(),status:'draft',issued:day(),due:day(14),supply:'',cur:d.cur||'GBP',to:{name:'',addr:'',email:''},items:[{d:'',q:'1',r:''}],disc:'',vat:d.vat??'',note:d.note??'',accent:d.accent||COL[0],from:{...blankFrom(),...copy(d.from||{})}};
+  if(from)for(const k of['to','items','disc','vat','note','cur','accent','from'])cur[k]=copy(from[k]);
+  if(from)save();
+  fill();go('edit');scrollTo(0,0);
+}
+
+/* ---- drawing ---- */
+const get=k=>k.split('.').reduce((o,p)=>o?.[p],cur);
+const set=(k,x)=>{const p=k.split('.'),l=p.pop();p.reduce((o,q)=>o[q],cur)[l]=x};
+const fields=[...document.querySelectorAll('[data-k]')];
+function drawItems(){
+  $('items').innerHTML=cur.items.map((i,n)=>`<div class="item"><label>Description<input id="i${n}-d" data-n="${n}" data-p="d" value="${esc(i.d)}"></label><label>Quantity<input id="i${n}-q" inputmode="decimal" data-n="${n}" data-p="q" value="${esc(i.q)}"></label><label>Price each<input id="i${n}-r" inputmode="decimal" data-n="${n}" data-p="r" value="${esc(i.r)}"></label><button type="button" data-rm="${n}" aria-label="Remove line ${n+1}">Remove</button></div>`).join('');
+}
+function fill(){
+  for(const e of fields)e.value=get(e.dataset.k)??'';
+  $('sw').innerHTML=COL.map((c,i)=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="${['Green','Blue','Plum','Red','Black'][i]}" aria-pressed="${c===cur.accent}"></button>`).join('');
+  drawItems();draw();
+}
+const late=v=>v.status==='sent'&&v.due&&v.due<day();
+function draw(){
+  const v=cur,t=totals(v),m=c=>money(c,v.cur),f=v.from,p=(s,b)=>s?`<p>${b?'<b>':''}${esc(s)}${b?'</b>':''}</p>`:'';
+  const logo=/^data:image\/png;base64,[\w+/=]+$/.test(f.logo||'')?`<img src="${f.logo}" alt="Logo">`:'';
+  const ac=hex(v.accent),[lw,lh]=LOGO[f.size]||LOGO.m;for(const[k,x]of[['--ac',ac],['--ao',onCol(ac)],['--tt',titleCol(ac)],['--lw',lw*3.4+'px'],['--lh',lh*3.4+'px']])$('paper').style.setProperty(k,x);
+  $('thumb').innerHTML=logo||'No logo yet';$('picktext').textContent=logo?'Change logo':'Upload logo';
+  $('paper').innerHTML=`<div class="hd"><div>${logo}${p(f.name,1)}${p(f.addr)}${p(f.email)}${p(f.phone)}${f.coNo?p('Company number '+f.coNo):''}${v.vat!==''&&f.vatNo?p('VAT number '+f.vatNo):''}</div><div class="big">${isEg()?'Example':v.vat!==''?'VAT invoice':'Invoice'}</div></div>
+  <div class="two"><div><small>Bill to</small>${p(v.to.name,1)}${p(v.to.addr)}${p(v.to.email)}</div><div>${[['Invoice number',v.no],['Invoice date',nice(v.issued)],['Work done on',nice(v.supply)],['Payment due',nice(v.due)]].filter(x=>x[1]).map(([k,s])=>`<small>${k}</small>${p(s,1)}`).join('')}</div></div>
+  <table><thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>${v.items.map((i,n)=>`<tr><td>${esc(i.d)}</td><td>${num(i.q)}</td><td>${m(cents(num(i.r)))}</td><td>${m(t.lines[n])}</td></tr>`).join('')}</tbody></table>
+  <div class="tot">${t.disc||v.vat!==''?`<div><span>Subtotal</span><span>${m(t.sub)}</span></div>`:''}${t.disc?`<div><span>Discount ${num(v.disc)}%</span><span>${m(-t.disc)}</span></div>`:''}${v.vat!==''?`<div><span>VAT ${esc(v.vat)}%</span><span>${m(t.vat)}</span></div>`:''}<div class="due"><span>${v.status==='paid'?'Total paid':'Total due'}</span><span>${m(t.total)}</span></div></div>
+  ${f.pay?p('How to pay',1)+p(f.pay)+'<br>':''}${p(v.note)}`;
+  $('eg').hidden=!isEg();$('vatbox').hidden=v.vat==='';$('nologo').hidden=!f.logo;
+  $('dup').hidden=isEg()||!v.no||!all().some(x=>x.id!==v.id&&x.no===v.no);
+  const miss=[[f.name,'your name'],[f.addr,'your address'],[v.to.name,'client name'],[v.to.addr,'client address'],[v.no,'invoice number'],[t.total>0,'a price'],[f.pay,'how to pay you'],[v.vat===''||f.vatNo,'VAT number']].filter(x=>!x[0]).map(x=>x[1]);
+  $('miss').textContent=miss.length?'Still to add: '+miss.join(', ')+'.':'';
+  drawList();
+}
+function drawList(){
+  const L=all(),add=ok=>{const o={};for(const v of L)if(ok(v))o[v.cur]=(o[v.cur]||0)+totals(v).total;return Object.entries(o).map(([c,x])=>money(x,c)).join(' + ')||'£0.00'};
+  $('owed').textContent=add(v=>v.status==='sent');$('paid').textContent=add(v=>v.status==='paid');
+  $('v-list').textContent='Saved'+(L.length?' ('+L.length+')':'');
+  $('clients').innerHTML=[...new Set(L.map(v=>v.to.name).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
+  const q=$('q').value.trim().toLowerCase(),F=L.filter(v=>(v.no+' '+v.to.name).toLowerCase().includes(q));
+  $('q').hidden=!L.length;
+  $('rows').innerHTML=F.map(v=>`<div class="row"><strong>${esc(v.to.name||'No client yet')}</strong><div class="amt">${money(totals(v).total,v.cur)}</div><span>${esc(v.no)}${v.due?', due '+nice(v.due):''}</span><span class="st ${late(v)?'late':''}">${late(v)?'Overdue':{draft:'Draft',sent:'Sent',paid:'Paid'}[v.status]||'Draft'}</span><div class="acts"><button data-a="open" data-id="${esc(v.id)}">Open</button>${v.status==='paid'?'':`<button data-a="${v.status==='sent'?'paid':'sent'}" data-id="${esc(v.id)}">Mark as ${v.status==='sent'?'paid':'sent'}</button>`}<button data-a="dup" data-id="${esc(v.id)}">Duplicate</button><button class="plain" data-a="del" data-id="${esc(v.id)}">Delete</button></div></div>`).join('')||`<p>${L.length?'Nothing matches that search.':'No invoices yet. Start one and it will be saved here as you type.'}</p>`;
+}
+function say(s){$('msg').textContent=s}
+function go(v){view=v;document.body.dataset.view=v;for(const k of['edit','look','list'])$('v-'+k).setAttribute('aria-pressed',k===v)}
+const changed=()=>{draw();save()};
+
+/* ---- actions ---- */
+$('edit').addEventListener('submit',e=>e.preventDefault());
+$('edit').addEventListener('input',e=>{
+  const d=e.target.dataset;
+  if(d.k){set(d.k,e.target.value);
+    if(d.k==='accent')for(const x of $('sw').children)x.setAttribute('aria-pressed',x.dataset.c===cur.accent);
+    if(d.k==='to.name'&&!cur.to.addr){const o=all().find(v=>v.id!==cur.id&&v.to.name===cur.to.name&&v.to.addr);if(o){cur.to=copy(o.to);$('f-caddr').value=o.to.addr;$('f-cemail').value=o.to.email}}
+  }else if(d.p)cur.items[+d.n][d.p]=e.target.value;else return;
+  changed();
+});
+$('edit').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rm){cur.items.splice(+b.dataset.rm,1);if(!cur.items.length)cur.items.push({d:'',q:'1',r:''});drawItems();changed()}
+  if(b.dataset.c){cur.accent=b.dataset.c;$('f-color').value=cur.accent;for(const x of $('sw').children)x.setAttribute('aria-pressed',x===b);changed()}
+});
+$('add').onclick=()=>{cur.items.push({d:'',q:'1',r:''});drawItems();changed();$('i'+(cur.items.length-1)+'-d').focus()};
+function useLogo(file){
+  if(!file)return;
+  const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    const w=im.naturalWidth||480,h=im.naturalHeight||240,c=document.createElement('canvas');let k=Math.min(1,560/w,280/h),out;
+    if(/svg/.test(file.type))k=Math.min(560/w,280/h);
+    do{c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/png');k*=.8}while(out.length>160000&&c.width>80);
+    cur.from.logo=out;URL.revokeObjectURL(u);changed();say('Logo added.');
+  };
+  im.onerror=()=>{URL.revokeObjectURL(u);$('thumb').textContent='That file is not a picture this browser can open'};im.src=u;
+}
+$('f-logo').onchange=e=>{const f=e.target.files[0];useLogo(f);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');useLogo(e.dataTransfer.files[0])};
+$('nologo').onclick=()=>{cur.from.logo='';changed()};
+for(const k of['edit','look','list'])$('v-'+k).onclick=()=>go(k);
+$('own').onclick=$('new').onclick=$('new2').onclick=()=>fresh();
+$('q').oninput=drawList;
+$('mail').onclick=async()=>{
+  const t=money(totals(cur).total,cur.cur),s=`Hi ${cur.to.name||'there'},\n\nPlease find attached invoice ${cur.no} for ${t}${cur.due?', due by '+nice(cur.due):''}.\n\n${cur.from.pay?'How to pay:\n'+cur.from.pay+'\n\n':''}Let me know if you have any questions.\n\nThanks,\n${cur.from.name}`;
+  try{await navigator.clipboard.writeText(s);say('Email text copied. Paste it into your email and attach the PDF.')}catch{say('Your browser blocked copying.')}
+};
+async function download(blob,name){
+  const file=new File([blob],name,{type:blob.type});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')throw e}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+$('pdf').onclick=async()=>{
+  if(!window.jspdf)return say('The PDF maker did not load. Check your connection and reopen the page.');
+  const odd=JSON.stringify([cur.from.name,cur.from.addr,cur.from.pay,cur.to,cur.items,cur.note,cur.no].map(x=>typeof x==='string'?flat(x):copy(x)),(k,x)=>typeof x==='string'?flat(x):x).match(/[^\x00-\xff€]/);
+  if(odd)return say(`The PDF font cannot print "${odd[0]}". Remove or replace that character first.`);
+  try{
+    const blob=makePDF(cur,window.jspdf.jsPDF,isEg()).output('blob');
+    const name=['Invoice',cur.no,cur.to.name].filter(Boolean).join(' ').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()+'.pdf';
+    await download(blob,name);say('PDF ready.');
+  }catch(e){say(e?.name==='AbortError'?'PDF not saved.':'The PDF was not saved. Press the button to try again.')}
+};
+$('rows').onclick=e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const v=S.docs[b.dataset.id],a=b.dataset.a;if(!v)return;
+  if(a==='open'){cur=copy(v);S.open=v.id;keep();fill();say('');go(innerWidth<900?'look':'edit');scrollTo(0,0)}
+  if(a==='dup')fresh(v);
+  if(a==='paid'||a==='sent'){v.status=a;if(cur.id===v.id){cur.status=a;$('f-status').value=a}touch(v.id);draw()}
+  if(a==='del'){gone=v;delete S.docs[v.id];touch(v.id);if(cur.id===v.id){cur=copy(example);fill()}else draw();
+    $('toast').firstElementChild.textContent='Deleted '+(v.no||'invoice');$('toast').hidden=false;clearTimeout(go.t);go.t=setTimeout(()=>$('toast').hidden=true,8000)}
+};
+$('undo').onclick=()=>{if(gone){S.docs[gone.id]=gone;touch(gone.id);gone=null;draw()}$('toast').hidden=true};
+
+$('backup').onclick=()=>download(new Blob([JSON.stringify(S.docs)],{type:'application/json'}),'invoice backup '+day()+'.json').catch(()=>{});
+$('f-restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const x=JSON.parse(await f.text());let n=0;
+    for(const[id,v]of Object.entries(x)){
+      if(id==='defaults'){if(!S.docs.defaults&&v.from)S.docs.defaults={...v,from:{...blankFrom(),...v.from}};continue}
+      if(v?.id!==id||!Array.isArray(v.items)||!v.to||!v.from||S.docs[id])continue;
+      S.docs[id]={...v,from:{...blankFrom(),...v.from}};n++;
+    }
+    keep();draw();$('bmsg').textContent=stored?`Restored ${n} invoice${n===1?'':'s'}. Any already here were left alone.`:'This browser is blocking storage, so the backup could not be kept.';
+  }catch{$('bmsg').textContent='That file is not an invoice backup.'}
+};
+
+/* ---- start ---- */
+function start(d){
+  if(d?.cur?.items)cur={...d.cur,from:{...blankFrom(),...d.cur.from}};else if(S.docs[S.open])cur=copy(S.docs[S.open]);
+  fill();go(d?.view||'edit');
+}
+start();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
