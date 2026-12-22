@@ -69,8 +69,14 @@ textarea{resize:vertical;min-height:88px}
 #thumb{height:96px;border-radius:8px;background:#fff;color:#53645f;border:1px solid var(--line);display:grid;place-items:center;font-size:14px;padding:8px}
 #thumb img{max-width:100%;max-height:78px;display:block}
 .pick{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:8px;background:var(--go);color:var(--on);font-weight:600;font-size:16px;cursor:pointer}
-#f-logo,#f-restore{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0;margin:0}
-.pick:has(+ #f-logo:focus-visible){outline:3px solid #ff6f59;outline-offset:2px}
+#f-logo,#f-restore,#f-photos{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0;margin:0}
+.pick:has(+ input:focus-visible){outline:3px solid #ff6f59;outline-offset:2px}
+#photos{display:grid;gap:14px}#photos:empty{display:none}
+.ph{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:8px 12px;align-items:end;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.ph .pic{grid-row:1/3;width:110px;height:130px;border-radius:8px;background:var(--desk);overflow:hidden;display:grid;place-items:center;font-size:13px;text-align:center;align-self:start}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}.ph label:last-child{grid-column:2/-1}
+.tick{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
+.tick input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--go)}
 input[type=color]{padding:4px;cursor:pointer}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .note{font-size:14px;color:var(--soft);margin:8px 0 0}.bad{color:var(--bad)}
@@ -120,6 +126,11 @@ input[type=color]{padding:4px;cursor:pointer}
     <label>VAT<select id="f-vat" data-k="vat"><option value="">No VAT</option><option value="20">20% standard</option><option value="5">5% reduced</option><option value="0">0% zero-rated</option></select></label>
     <p class="note w" id="vatneed" hidden>You're charging VAT, so add your VAT number under Business numbers.</p>
   </fieldset>
+  <fieldset><legend>Photos of the job (optional)</legend>
+    <div class="w"><label class="pick" for="f-photos">Add photos</label><input id="f-photos" type="file" accept="image/*" multiple><p class="note" id="pmsg" role="status">Up to 12. They go on their own page after the invoice: before, during, then after.</p></div>
+    <div id="photos" class="w"></div>
+    <label class="w tick" id="incbox"><input id="f-inc" type="checkbox"> Include the photos in the PDF</label>
+  </fieldset>
   <fieldset><legend>Business numbers</legend>
     <p class="note w" style="margin:0">Printed under your address. Leave blank any you don't have.</p>
     <label>VAT number<input id="f-vatno" data-k="from.vatNo" placeholder="GB 123 4567 89" spellcheck="false"></label>
@@ -150,6 +161,9 @@ input[type=color]{padding:4px;cursor:pointer}
 .paper th{overflow-wrap:normal;font-size:13px;font-weight:600;text-align:right;padding:8px 6px;background:var(--ac);color:var(--ao)}
 .paper td{text-align:right;padding:9px 6px;border-bottom:1px solid #d9e0de;vertical-align:top;overflow-wrap:normal}
 .paper th:first-child,.paper td:first-child{text-align:left;overflow-wrap:anywhere;width:42%}
+.paper .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin-top:10px}
+.paper figure{margin:0}.paper figure img{width:100%;max-width:none;max-height:none;height:auto;margin:0 0 4px;border-radius:4px}
+.paper figcaption{font-size:13px}
 .paper .grp td{background:#eef2f0;font-weight:600;padding-block:6px}
 .paper .tot{margin:14px 0 26px auto;width:min(100%,290px)}
 .paper .tot div{display:flex;justify-content:space-between;gap:12px;padding:4px 6px}
@@ -182,7 +196,7 @@ body[data-view=list] #work{display:none}body:not([data-view=list]) #list{display
   <input id="q" type="search" placeholder="Search client, number or reg" aria-label="Search saved invoices">
   <div id="rows"></div>
   <div class="acts" style="margin-top:28px"><button id="backup">Download backup</button><label class="pick" for="f-restore">Restore backup</label><input id="f-restore" type="file" accept=".json,application/json"></div>
-  <p class="note" id="bmsg" role="status">Invoices are kept only in this browser. Download a backup now and then, because clearing your browser data deletes them.</p>
+  <p class="note" id="bmsg" role="status">Invoices and photos are kept only in this browser. Download a backup now and then, because clearing your browser data deletes them.</p>
 </section>
 <style>
 footer{background:#00463c;color:#fff;text-align:center;font-size:14px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px))}
@@ -221,12 +235,15 @@ const groups=v=>{
   return[['labour','Labour'],['part','Parts'],['','Other']].map(([k,name])=>({name,ids:v.items.map((_,n)=>n).filter(n=>(v.items[n].t||'')===k)})).filter(g=>g.ids.length);
 };
 const groupSums=(v,t)=>{const g=groups(v);return g.length>1?g.map(x=>[x.name,x.ids.reduce((a,n)=>a+t.lines[n],0)]):[]};
+const TAGS=['before','during','after',''],TAGN={before:'Before',during:'During',after:'After'};
+const inOrder=a=>TAGS.flatMap(t=>(a||[]).filter(x=>(x.tag||'')===t));
+const capOf=x=>[TAGN[x.tag],x.cap].filter(Boolean).join(': ');
 const vehRows=x=>x?[['Registration',x.reg],['Vehicle',[x.year,x.make,x.model].filter(Boolean).join(' ')],['VIN',x.vin],['Mileage',x.miles],['Engine',[x.cc&&x.cc+' cc',x.fuel].filter(Boolean).join(' ')],['Colour',x.colour]].filter(q=>q[1]):[];
 const LOGO={s:[30,14],m:[45,20],l:[70,32]};
 
 /* ---- PDF: A4, in millimetres ---- */
 const flat=s=>String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/\u00a0/g,' ');
-function makePDF(v,JsPDF,example){
+function makePDF(v,JsPDF,example,photos=[]){
   const d=new JsPDF({unit:'mm',format:'a4'}),L=18,R=192,ac=hex(v.accent),t=totals(v),m=c=>money(c,v.cur);
   const put=(s,x,y,o={})=>{d.setFont('helvetica',o.b?'bold':'normal').setFontSize(o.s||10).setTextColor(o.c||'#14201d');const a=d.splitTextToSize(flat(s),o.w||80);d.text(a,x,y,{align:o.a||'left'});return y+a.length*(o.s||10)*.45};
   const f=v.from;let y=20,top=20;
@@ -271,6 +288,13 @@ function makePDF(v,JsPDF,example){
     room(d.splitTextToSize(flat(s),150).length*4.5+8);
     if(k)y=put(k,L,y,{b:1})+1;y=put(s,L,y,{w:150})+5;
   }
+  photos.forEach((x,i)=>{
+    const c=i%2,row=Math.floor(i/2)%3;
+    if(i%6===0){d.addPage();put('Photos of the job',L,24,{b:1,s:14,c:titleCol(ac),w:150})}
+    const k=Math.min(84/x.w,68/x.h),X=L+c*90,Y=32+row*82;
+    d.addImage(x.data,'JPEG',X,Y,x.w*k,x.h*k,x.id,'FAST');
+    const cap=capOf(x);if(cap){d.setFont('helvetica','normal').setFontSize(9);put(d.splitTextToSize(flat(cap),84).slice(0,2).join('\n'),X,Y+x.h*k+4.5,{s:9,w:86})}
+  });
   const n=d.getNumberOfPages();if(n>1)for(let p=1;p<=n;p++){d.setPage(p);put((v.no||'')+'  page '+p+' of '+n,R,290,{s:8.5,c:'#5a6965',a:'right'})}
   return d;
 }
@@ -280,10 +304,30 @@ const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const COL=['#00463c','#0b4f8a','#7a1f4b','#b3321d','#222222'],KEY='invoice-maker-1';
 const blankFrom=()=>({name:'',addr:'',email:'',phone:'',vatNo:'',coNo:'',pay:'',logo:'',size:'m'});
 const blankVeh=()=>({reg:'',vin:'',make:'',model:'',year:'',colour:'',fuel:'',cc:'',miles:''});
-const norm=v=>({po:'',...v,to:{name:'',addr:'',email:'',vatNo:'',...v.to},from:{...blankFrom(),...v.from},veh:{...blankVeh(),...v.veh}});
+const norm=v=>({po:'',photos:[],inc:true,...v,to:{name:'',addr:'',email:'',vatNo:'',...v.to},from:{...blankFrom(),...v.from},veh:{...blankVeh(),...v.veh}});
 const example={id:'example',no:'INV-001',status:'draft',issued:day(),due:day(14),supply:'',cur:'GBP',to:{name:'Harbour Lane Bakery',addr:'12 Harbour Lane\nBristol\nBS1 0AA',email:'hello@example.com'},items:[{d:'Website design, five pages',q:'1',r:'450'},{d:'Product photography, per hour',q:'3',r:'35'},{d:'Hosting set-up',q:'1',r:'60'}],disc:'',vat:'',note:'Thank you for your business.',accent:COL[0],from:{...blankFrom(),name:'Your business name',addr:'Your street\nYour town\nPostcode',email:'you@example.com',pay:'Bank transfer\nSort code 00-00-00\nAccount 00000000'}};
-let S={docs:{},open:''},cur=copy(example),gone=null,view='edit';
-try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.docs)S=x}catch{}
+let S={docs:{},open:''},cur=copy(example),view='edit';
+let loaded=false;
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.docs){S=x;loaded=true}}catch{}
+
+/* ---- photos: the pictures live in IndexedDB, the invoice only keeps their ids and captions ---- */
+const JPG=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/,pics={};
+let dbp=null;
+const idb=()=>dbp||=new Promise((ok,no)=>{const q=indexedDB.open('invoice-maker-photos',1);q.onupgradeneeded=()=>q.result.createObjectStore('photos',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const store=async(mode,fn)=>{const t=(await idb()).transaction('photos',mode),q=fn(t.objectStore('photos'));return new Promise((ok,no)=>{t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error)})};
+const getPic=async id=>pics[id]||=await store('readonly',o=>o.get(id)).catch(()=>null);
+async function loadPics(v){
+  if(!v.photos.length)return;
+  await Promise.all(v.photos.map(x=>getPic(x.id)));
+  if(cur.id===v.id){drawPhotos();draw()}
+}
+async function tidyPics(){
+  if(!loaded)return;
+  try{
+    const ids=await store('readonly',o=>o.getAllKeys()),d=JSON.parse(localStorage.getItem(KEY)).docs,used=new Set(Object.values(d).flatMap(v=>(v.photos||[]).map(x=>x.id)));
+    const old=ids.filter(i=>!used.has(i));if(old.length)await store('readwrite',o=>{for(const i of old)o.delete(i)});
+  }catch{}
+}
 let stored=true;
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));stored=true}catch{stored=false}};
 const all=()=>Object.values(S.docs).filter(x=>x.id!=='defaults').sort((a,b)=>(b.made||0)-(a.made||0));
@@ -304,7 +348,7 @@ function nextNo(){
 }
 function fresh(from){
   const d=S.docs.defaults||(isEg()?{accent:cur.accent,from:{...blankFrom(),logo:cur.from.logo,size:cur.from.size}}:{});
-  cur={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),made:Date.now(),no:nextNo(),status:'draft',issued:day(),due:day(14),supply:'',cur:d.cur||'GBP',to:{name:'',addr:'',email:''},veh:blankVeh(),items:[{d:'',q:'1',r:''}],disc:'',vat:d.vat??'',note:d.note??'',accent:d.accent||COL[0],from:{...blankFrom(),...copy(d.from||{})}};
+  cur={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),made:Date.now(),no:nextNo(),status:'draft',issued:day(),due:day(14),supply:'',cur:d.cur||'GBP',to:{name:'',addr:'',email:''},veh:blankVeh(),photos:[],inc:true,items:[{d:'',q:'1',r:''}],disc:'',vat:d.vat??'',note:d.note??'',accent:d.accent||COL[0],from:{...blankFrom(),...copy(d.from||{})}};
   if(from)for(const k of['to','items','disc','vat','note','cur','accent','from'])cur[k]=copy(from[k]);
   if(from)cur.veh={...blankVeh(),...copy(from.veh||{}),miles:''};
   if(from)save();
@@ -318,10 +362,14 @@ const fields=[...document.querySelectorAll('[data-k]')];
 function drawItems(){
   $('items').innerHTML=cur.items.map((i,n)=>`<div class="item"><label>Type<select id="i${n}-t" data-n="${n}" data-p="t">${[['labour','Labour'],['part','Part'],['','Other']].map(([k,x])=>`<option value="${k}"${(i.t||'')===k?' selected':''}>${x}</option>`).join('')}</select></label><label>Description<input id="i${n}-d" data-n="${n}" data-p="d" value="${esc(i.d)}"></label><label>${i.t==='labour'?'Hours':'Quantity'}<input id="i${n}-q" inputmode="decimal" data-n="${n}" data-p="q" value="${esc(i.q)}"></label><label>${i.t==='labour'?'Rate per hour':'Price each'}<input id="i${n}-r" inputmode="decimal" data-n="${n}" data-p="r" value="${esc(i.r)}"></label><button type="button" data-rm="${n}" aria-label="Remove line ${n+1}">Remove</button></div>`).join('');
 }
+function drawPhotos(){
+  $('photos').innerHTML=cur.photos.map((x,n)=>{const q=pics[x.id];return`<div class="ph"><div class="pic">${q&&JPG.test(q.data)?`<img src="${q.data}" alt="${esc(capOf(x)||'Job photo '+(n+1))}">`:pics[x.id]===null||x.id in pics?'Photo missing':'Loading'}</div><label>When<select id="p${n}-t" data-ph="${n}" data-f="tag">${[['','No label'],['before','Before'],['during','During'],['after','After']].map(([k,t])=>`<option value="${k}"${(x.tag||'')===k?' selected':''}>${t}</option>`).join('')}</select></label><button type="button" data-rmph="${n}" aria-label="Remove photo ${n+1}">Remove</button><label>Caption<input id="p${n}-c" data-ph="${n}" data-f="cap" maxlength="120" value="${esc(x.cap)}"></label></div>`}).join('');
+  $('incbox').hidden=!cur.photos.length;$('f-inc').checked=cur.inc;
+}
 function fill(){
   for(const e of fields)e.value=get(e.dataset.k)??'';
   $('sw').innerHTML=COL.map((c,i)=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="${['Green','Blue','Plum','Red','Black'][i]}" aria-pressed="${c===cur.accent}"></button>`).join('');
-  drawItems();draw();
+  drawItems();drawPhotos();draw();loadPics(cur);
 }
 const late=v=>v.status==='sent'&&v.due&&v.due<day();
 function draw(){
@@ -334,7 +382,7 @@ function draw(){
   ${vehRows(v.veh).length?`<div class="veh">${vehRows(v.veh).map(([k,s])=>`<div><small>${k}</small>${p(s,1)}</div>`).join('')}</div>`:''}
   <table><thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>${groups(v).map(g=>(g.name?`<tr class="grp"><td colspan="4">${g.name}</td></tr>`:'')+g.ids.map(n=>{const i=v.items[n];return`<tr><td>${esc(i.d)}</td><td>${num(i.q)}</td><td>${m(cents(num(i.r)))}</td><td>${m(t.lines[n])}</td></tr>`}).join('')).join('')}</tbody></table>
   <div class="tot">${groupSums(v,t).map(([k,x])=>`<div><span>${k}</span><span>${m(x)}</span></div>`).join('')}${t.disc||v.vat!==''?`<div><span>Subtotal</span><span>${m(t.sub)}</span></div>`:''}${t.disc?`<div><span>Discount ${num(v.disc)}%</span><span>${m(-t.disc)}</span></div>`:''}${v.vat!==''?`<div><span>VAT ${esc(v.vat)}%</span><span>${m(t.vat)}</span></div>`:''}<div class="due"><span>${v.status==='paid'?'Total paid':'Total due'}</span><span>${m(t.total)}</span></div></div>
-  ${f.pay?p('How to pay',1)+p(f.pay)+'<br>':''}${p(v.note)}`;
+  ${f.pay?p('How to pay',1)+p(f.pay)+'<br>':''}${p(v.note)}${v.inc&&v.photos.length?`<br><p><b>Photos of the job</b></p><div class="shots">${inOrder(v.photos).filter(x=>JPG.test(pics[x.id]?.data||'')).map(x=>`<figure><img src="${pics[x.id].data}" alt="${esc(capOf(x)||'Job photo')}"><figcaption>${esc(capOf(x))}</figcaption></figure>`).join('')}</div>`:''}`;
   $('eg').hidden=!isEg();$('vatneed').hidden=v.vat===''||!!f.vatNo;$('nologo').hidden=!f.logo;
   $('vinbad').hidden=!v.veh.vin||/^[A-HJ-NPR-Z0-9]{17}$/.test(v.veh.vin);$('dup').hidden=isEg()||!v.no||!all().some(x=>x.id!==v.id&&x.no===v.no);
   const miss=[[f.name,'your name'],[f.addr,'your address'],[v.to.name,'client name'],[v.to.addr,'client address'],[v.no,'invoice number'],[t.total>0,'a price'],[f.pay,'how to pay you'],[v.vat===''||f.vatNo,'VAT number']].filter(x=>!x[0]).map(x=>x[1]);
@@ -351,14 +399,18 @@ function drawList(){
   $('q').hidden=!L.length;
   $('rows').innerHTML=F.map(v=>`<div class="row"><strong>${esc(v.to.name||'No client yet')}</strong><div class="amt">${money(totals(v).total,v.cur)}</div><span>${esc(v.no)}${v.veh.reg?', '+esc(v.veh.reg):''}${v.due?', due '+nice(v.due):''}</span><span class="st ${late(v)?'late':''}">${late(v)?'Overdue':{draft:'Draft',sent:'Sent',paid:'Paid'}[v.status]||'Draft'}</span><div class="acts"><button data-a="open" data-id="${esc(v.id)}">Open</button>${v.status==='paid'?'':`<button data-a="${v.status==='sent'?'paid':'sent'}" data-id="${esc(v.id)}">Mark as ${v.status==='sent'?'paid':'sent'}</button>`}<button data-a="dup" data-id="${esc(v.id)}">Duplicate</button><button class="plain" data-a="del" data-id="${esc(v.id)}">Delete</button></div></div>`).join('')||`<p>${L.length?'Nothing matches that search.':'No invoices yet. Start one and it will be saved here as you type.'}</p>`;
 }
+let undoFn=null;
+function toast(t,fn){undoFn=fn;$('toast').firstElementChild.textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{$('toast').hidden=true;undoFn=null},8000)}
 function say(s){$('msg').textContent=s}
 function go(v){view=v;document.body.dataset.view=v;for(const k of['edit','look','list'])$('v-'+k).setAttribute('aria-pressed',k===v)}
-const changed=()=>{draw();save()};
+const changed=()=>{save();draw()};
 
 /* ---- actions ---- */
 $('edit').addEventListener('submit',e=>e.preventDefault());
 $('edit').addEventListener('input',e=>{
   const d=e.target.dataset;
+  if(d.ph){cur.photos[+d.ph][d.f]=e.target.value;return changed()}
+  if(e.target.id==='f-inc'){cur.inc=e.target.checked;return changed()}
   if(d.k){set(d.k,/^veh\.(reg|vin)$/.test(d.k)?e.target.value.toUpperCase().trim():e.target.value);
     if(d.k==='accent')for(const x of $('sw').children)x.setAttribute('aria-pressed',x.dataset.c===cur.accent);
     if(d.k==='to.name'&&!cur.to.addr&&!cur.to.email&&!cur.to.vatNo){const o=all().find(v=>v.id!==cur.id&&v.to.name===cur.to.name&&(v.to.addr||v.to.email||v.to.vatNo));if(o){cur.to=copy(o.to);$('f-caddr').value=o.to.addr;$('f-cemail').value=o.to.email;$('f-cvat').value=o.to.vatNo||''}}
@@ -373,6 +425,10 @@ $('f-reg').addEventListener('change',()=>{
 function showVeh(){for(const e of fields)if(e.dataset.k.startsWith('veh.'))e.value=get(e.dataset.k)}
 $('edit').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rmph){
+    const v=cur,n=+b.dataset.rmph,x=v.photos.splice(n,1)[0];drawPhotos();changed();
+    toast('Photo removed',()=>{if(cur.id===v.id){cur.photos.splice(n,0,x);drawPhotos();changed()}});
+  }
   if(b.dataset.add!==undefined){
     const l=cur.items[0],n={t:b.dataset.add,d:'',q:'1',r:''};
     if(cur.items.length===1&&!l.d&&!l.r)cur.items=[n];else cur.items.push(n);
@@ -381,6 +437,32 @@ $('edit').addEventListener('click',e=>{
   if(b.dataset.rm){cur.items.splice(+b.dataset.rm,1);if(!cur.items.length)cur.items.push({d:'',q:'1',r:''});drawItems();changed()}
   if(b.dataset.c){cur.accent=b.dataset.c;$('f-color').value=cur.accent;for(const x of $('sw').children)x.setAttribute('aria-pressed',x===b);changed()}
 });
+const readPic=file=>new Promise((ok,no)=>{
+  const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    const k=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    const data=c.toDataURL('image/jpeg',.78);JPG.test(data)?ok({data,w:c.width,h:c.height}):no();
+  };
+  im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u;
+});
+$('f-photos').onchange=async e=>{
+  const files=[...e.target.files],v=cur,tell=t=>$('pmsg').textContent=t;e.target.value='';if(!files.length)return;
+  let bad=0,over=0,unsaved=0,n=0;
+  for(const f of files){
+    if(cur!==v)return;
+    if(v.photos.length>=12){over++;continue}
+    tell(`Adding photo ${++n} of ${files.length}...`);
+    let q;try{q=await readPic(f)}catch{bad++;continue}
+    q.id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    if(v.id!=='example')try{await store('readwrite',o=>o.put(q))}catch{unsaved++}
+    if(cur!==v)return;
+    pics[q.id]=q;v.photos.push({id:q.id,cap:'',tag:''});drawPhotos();changed();
+  }
+  tell([unsaved?'This browser would not store some photos, so save the PDF before you leave.':'',bad?`${bad} could not be opened. Try JPEG or PNG.`:'',over?`${over} left out: the limit is 12.`:''].filter(Boolean).join(' ')||'Photos added. Label them before or after, or add a caption.');
+  navigator.storage?.persist?.().catch(()=>{});
+};
 function useLogo(file){
   if(!file)return;
   const u=URL.createObjectURL(file),im=new Image();
@@ -413,10 +495,12 @@ async function download(blob,name){
 }
 $('pdf').onclick=async()=>{
   if(!window.jspdf)return say('The PDF maker did not load. Check your connection and reopen the page.');
-  const odd=JSON.stringify([cur.from.name,cur.from.addr,cur.from.pay,cur.po||'',cur.to,cur.veh,cur.items,cur.note,cur.no].map(x=>typeof x==='string'?flat(x):copy(x)),(k,x)=>typeof x==='string'?flat(x):x).match(/[^\x00-\xff€]/);
+  const odd=JSON.stringify([cur.from.name,cur.from.addr,cur.from.pay,cur.po||'',cur.to,cur.veh,cur.items,(cur.photos||[]).map(x=>x.cap),cur.note,cur.no].map(x=>typeof x==='string'?flat(x):copy(x)),(k,x)=>typeof x==='string'?flat(x):x).match(/[^\x00-\xff€]/);
   if(odd)return say(`The PDF font cannot print "${odd[0]}". Remove or replace that character first.`);
   try{
-    const blob=makePDF(cur,window.jspdf.jsPDF,isEg()).output('blob');
+    const shots=[];
+    if(cur.inc)for(const x of inOrder(cur.photos)){const q=await getPic(x.id);if(q)shots.push({...q,...x})}
+    const blob=makePDF(cur,window.jspdf.jsPDF,isEg(),shots).output('blob');
     const name=['Invoice',cur.no,cur.to.name].filter(Boolean).join(' ').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()+'.pdf';
     await download(blob,name);say('PDF ready.');
   }catch(e){say(e?.name==='AbortError'?'PDF not saved.':'The PDF was not saved. Press the button to try again.')}
@@ -426,8 +510,8 @@ $('rows').onclick=e=>{
   if(a==='open'){cur=copy(v);S.open=v.id;keep();fill();say('');go(innerWidth<900?'look':'edit');scrollTo(0,0)}
   if(a==='dup')fresh(v);
   if(a==='paid'||a==='sent'){v.status=a;if(cur.id===v.id){cur.status=a;$('f-status').value=a}touch(v.id);draw()}
-  if(a==='del'){gone=v;delete S.docs[v.id];touch(v.id);if(cur.id===v.id){cur=copy(example);fill()}else draw();
-    $('toast').firstElementChild.textContent='Deleted '+(v.no||'invoice');$('toast').hidden=false;clearTimeout(go.t);go.t=setTimeout(()=>$('toast').hidden=true,8000)}
+  if(a==='del'){delete S.docs[v.id];touch(v.id);if(cur.id===v.id){cur=norm(copy(example));fill()}else draw();
+    toast('Deleted '+(v.no||'invoice'),()=>{S.docs[v.id]=v;touch(v.id);draw()})}
 };
 $('findbox').hidden=!LOOKUP_URL;
 $('find').onclick=async()=>{
@@ -446,19 +530,26 @@ $('find').onclick=async()=>{
   }catch{tell('Could not reach the lookup. Type the details in instead.')}
   finally{$('find').disabled=false}
 };
-$('undo').onclick=()=>{if(gone){S.docs[gone.id]=gone;touch(gone.id);gone=null;draw()}$('toast').hidden=true};
+$('undo').onclick=()=>{undoFn?.();undoFn=null;$('toast').hidden=true};
 
-$('backup').onclick=()=>download(new Blob([JSON.stringify(S.docs)],{type:'application/json'}),'invoice backup '+day()+'.json').catch(()=>{});
+$('backup').onclick=async()=>{
+  try{
+    const photos=await store('readonly',o=>o.getAll()).catch(()=>[]);
+    await download(new Blob([JSON.stringify({docs:S.docs,photos})],{type:'application/json'}),'invoice backup '+day()+'.json');
+  }catch(e){if(e?.name!=='AbortError')$('bmsg').textContent='The backup could not be made. Try again.'}
+};
 $('f-restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
-    const x=JSON.parse(await f.text());let n=0;
+    const raw=JSON.parse(await f.text()),x=raw.docs&&!raw.docs.items?raw.docs:raw;let n=0;
     for(const[id,v]of Object.entries(x)){
       if(id==='defaults'){if(!S.docs.defaults&&v.from)S.docs.defaults={...v,from:{...blankFrom(),...v.from}};continue}
       if(v?.id!==id||!Array.isArray(v.items)||!v.to||!v.from||S.docs[id])continue;
       S.docs[id]=norm(v);n++;
     }
-    keep();draw();$('bmsg').textContent=stored?`Restored ${n} invoice${n===1?'':'s'}. Any already here were left alone.`:'This browser is blocking storage, so the backup could not be kept.';
+    const want=new Set(all().flatMap(v=>v.photos.map(q=>q.id)));
+    for(const q of Array.isArray(raw.photos)?raw.photos:[])if(want.has(q?.id)&&JPG.test(q.data)&&q.w>0&&q.h>0&&!await getPic(q.id)){pics[q.id]={id:q.id,data:q.data,w:q.w,h:q.h};await store('readwrite',o=>o.put(pics[q.id]))}
+    drawPhotos();keep();draw();$('bmsg').textContent=stored?`Restored ${n} invoice${n===1?'':'s'}. Any already here were left alone.`:'This browser is blocking storage, so the backup could not be kept.';
   }catch{$('bmsg').textContent='That file is not an invoice backup.'}
 };
 
@@ -468,6 +559,7 @@ function start(d){
   fill();go(d?.view||'edit');
 }
 start();
+tidyPics();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
