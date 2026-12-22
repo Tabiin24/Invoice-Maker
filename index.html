@@ -96,6 +96,20 @@ input[type=color]{padding:4px;cursor:pointer}
     <label class="w">Address<textarea id="f-caddr" data-k="to.addr" rows="3"></textarea></label>
     <label class="w">Email (optional)<input id="f-cemail" type="email" data-k="to.email"></label>
   </fieldset>
+  <fieldset><legend>Vehicle (optional)</legend>
+    <p class="note w" style="margin:0">For garage and car work. Leave it blank and it won't appear on the invoice.</p>
+    <label>Registration<input id="f-reg" data-k="veh.reg" list="regs" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></label><datalist id="regs"></datalist>
+    <label>Mileage<input id="f-miles" data-k="veh.miles" inputmode="numeric"></label>
+    <div class="w" id="findbox"><button type="button" id="find">Find vehicle</button><p class="note" id="vmsg" role="status"></p><p class="note">Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" style="color:inherit">Open Government Licence v3.0</a>.</p></div>
+    <label>Make<input id="f-make" data-k="veh.make"></label>
+    <label>Model<input id="f-model" data-k="veh.model"></label>
+    <label>Year<input id="f-year" data-k="veh.year" inputmode="numeric"></label>
+    <label>Colour<input id="f-colour" data-k="veh.colour"></label>
+    <label>Fuel<input id="f-fuel" data-k="veh.fuel"></label>
+    <label>Engine size (cc)<input id="f-cc" data-k="veh.cc" inputmode="numeric"></label>
+    <label class="w">VIN<input id="f-vin" data-k="veh.vin" autocapitalize="characters" spellcheck="false" maxlength="20" style="text-transform:uppercase"></label>
+    <p class="note bad w" id="vinbad" hidden>Check the VIN: modern ones have 17 characters and never use I, O or Q.</p>
+  </fieldset>
   <fieldset><legend>What you did</legend>
     <div id="items" class="w" style="display:grid;gap:14px"></div>
     <div class="w"><button type="button" id="add">Add a line</button></div>
@@ -124,6 +138,7 @@ input[type=color]{padding:4px;cursor:pointer}
 .paper img{max-width:min(100%,var(--lw));max-height:var(--lh);display:block;margin-bottom:10px}
 .paper .two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:26px 0}
 .paper b{font-weight:600}.paper small{font-size:13px;color:#5a6965;display:block}
+.paper .veh{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px 20px;margin:0 0 22px;padding:14px 0;border-block:1px solid #d9e0de}
 .paper table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .paper th{overflow-wrap:normal;font-size:13px;font-weight:600;text-align:right;padding:8px 6px;background:var(--ac);color:var(--ao)}
 .paper td{text-align:right;padding:9px 6px;border-bottom:1px solid #d9e0de;vertical-align:top;overflow-wrap:normal}
@@ -156,7 +171,7 @@ body[data-view=list] #work{display:none}body:not([data-view=list]) #list{display
 </style>
 <section id="list">
   <div class="hd"><h2>Saved invoices</h2><button class="main" id="new2">New invoice</button></div>
-  <input id="q" type="search" placeholder="Search client or number" aria-label="Search saved invoices">
+  <input id="q" type="search" placeholder="Search client, number or reg" aria-label="Search saved invoices">
   <div id="rows"></div>
   <div class="acts" style="margin-top:28px"><button id="backup">Download backup</button><label class="pick" for="f-restore">Restore backup</label><input id="f-restore" type="file" accept=".json,application/json"></div>
   <p class="note" id="bmsg" role="status">Invoices are kept only in this browser. Download a backup now and then, because clearing your browser data deletes them.</p>
@@ -166,6 +181,11 @@ body[data-view=list] #work{display:none}body:not([data-view=list]) #list{display
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 {
+/* ---- settings ----
+   Paste your Cloudflare Worker address between the quotes to switch on the
+   Find vehicle button. Never put your DVLA key in this file: it is public. */
+const LOOKUP_URL='';
+
 /* ---- sums and formatting ---- */
 const num=v=>{const n=parseFloat(String(v??'').replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0};
 const cents=x=>Math.round(+(x*100).toFixed(6));
@@ -184,6 +204,7 @@ const nice=s=>{if(!s)return'';const[y,m,d]=s.split('-').map(Number);return new D
 const lum=h=>{const[a,b,c]=[1,3,5].map(i=>{const x=parseInt(h.slice(i,i+2),16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*a+.7152*b+.0722*c};
 const hex=h=>/^#[0-9a-f]{6}$/i.test(h||'')?h:'#00463c';
 const onCol=h=>lum(h)>.3?'#14201d':'#ffffff',titleCol=h=>lum(h)>.3?'#14201d':h;
+const vehRows=x=>x?[['Registration',x.reg],['Vehicle',[x.year,x.make,x.model].filter(Boolean).join(' ')],['VIN',x.vin],['Mileage',x.miles],['Engine',[x.cc&&x.cc+' cc',x.fuel].filter(Boolean).join(' ')],['Colour',x.colour]].filter(q=>q[1]):[];
 const LOGO={s:[30,14],m:[45,20],l:[70,32]};
 
 /* ---- PDF: A4, in millimetres ---- */
@@ -202,6 +223,12 @@ function makePDF(v,JsPDF,example){
   let b=y;
   for(const[k,s]of[['Invoice number',v.no],['Invoice date',nice(v.issued)],['Work done on',nice(v.supply)],['Payment due',nice(v.due)]])if(s){put(k,115,b,{c:'#5a6965'});b=put(s,R,b,{a:'right',w:45,b:k=='Payment due'})+1.5}
   y=Math.max(a,b)+8;
+  const vr=vehRows(v.veh);
+  if(vr.length){
+    d.setDrawColor('#d9e0de').setLineWidth(.2).line(L,y-4,R,y-4);y+=2;
+    for(let i=0;i<vr.length;i+=3){let low=y;vr.slice(i,i+3).forEach(([k,s],c)=>{put(k,L+c*58,y,{s:9,c:'#5a6965'});low=Math.max(low,put(s,L+c*58,y+5,{w:54,b:1}))});y=low+3}
+    y+=3;
+  }
   const head=()=>{d.setFillColor(ac).rect(L,y,R-L,8,'F');for(const[s,x,al]of[['Description',L+3,'left'],['Qty',122,'right'],['Price',153,'right'],['Amount',R-3,'right']])put(s,x,y+5.4,{b:1,s:9.5,c:onCol(ac),a:al});y+=8};
   const room=h=>{if(y+h>280){d.addPage();y=20;return true}};
   head();
@@ -232,13 +259,15 @@ function makePDF(v,JsPDF,example){
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),copy=o=>JSON.parse(JSON.stringify(o));
 const COL=['#00463c','#0b4f8a','#7a1f4b','#b3321d','#222222'],KEY='invoice-maker-1';
 const blankFrom=()=>({name:'',addr:'',email:'',phone:'',vatNo:'',coNo:'',pay:'',logo:'',size:'m'});
+const blankVeh=()=>({reg:'',vin:'',make:'',model:'',year:'',colour:'',fuel:'',cc:'',miles:''});
+const norm=v=>({...v,from:{...blankFrom(),...v.from},veh:{...blankVeh(),...v.veh}});
 const example={id:'example',no:'INV-001',status:'draft',issued:day(),due:day(14),supply:'',cur:'GBP',to:{name:'Harbour Lane Bakery',addr:'12 Harbour Lane\nBristol\nBS1 0AA',email:'hello@example.com'},items:[{d:'Website design, five pages',q:'1',r:'450'},{d:'Product photography, per hour',q:'3',r:'35'},{d:'Hosting set-up',q:'1',r:'60'}],disc:'',vat:'',note:'Thank you for your business.',accent:COL[0],from:{...blankFrom(),name:'Your business name',addr:'Your street\nYour town\nPostcode',email:'you@example.com',pay:'Bank transfer\nSort code 00-00-00\nAccount 00000000'}};
 let S={docs:{},open:''},cur=copy(example),gone=null,view='edit';
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.docs)S=x}catch{}
 let stored=true;
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));stored=true}catch{stored=false}};
 const all=()=>Object.values(S.docs).filter(x=>x.id!=='defaults').sort((a,b)=>(b.made||0)-(a.made||0));
-for(const v of Object.values(S.docs))if(v.from)v.from={...blankFrom(),...v.from};
+cur=norm(cur);for(const k in S.docs)if(k!=='defaults')S.docs[k]=norm(S.docs[k]);
 const isEg=()=>cur.id==='example';
 
 const touch=()=>keep();
@@ -255,8 +284,9 @@ function nextNo(){
 }
 function fresh(from){
   const d=S.docs.defaults||(isEg()?{accent:cur.accent,from:{...blankFrom(),logo:cur.from.logo,size:cur.from.size}}:{});
-  cur={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),made:Date.now(),no:nextNo(),status:'draft',issued:day(),due:day(14),supply:'',cur:d.cur||'GBP',to:{name:'',addr:'',email:''},items:[{d:'',q:'1',r:''}],disc:'',vat:d.vat??'',note:d.note??'',accent:d.accent||COL[0],from:{...blankFrom(),...copy(d.from||{})}};
+  cur={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),made:Date.now(),no:nextNo(),status:'draft',issued:day(),due:day(14),supply:'',cur:d.cur||'GBP',to:{name:'',addr:'',email:''},veh:blankVeh(),items:[{d:'',q:'1',r:''}],disc:'',vat:d.vat??'',note:d.note??'',accent:d.accent||COL[0],from:{...blankFrom(),...copy(d.from||{})}};
   if(from)for(const k of['to','items','disc','vat','note','cur','accent','from'])cur[k]=copy(from[k]);
+  if(from)cur.veh={...blankVeh(),...copy(from.veh||{}),miles:''};
   if(from)save();
   fill();go('edit');scrollTo(0,0);
 }
@@ -281,11 +311,12 @@ function draw(){
   $('thumb').innerHTML=logo||'No logo yet';$('picktext').textContent=logo?'Change logo':'Upload logo';
   $('paper').innerHTML=`<div class="hd"><div>${logo}${p(f.name,1)}${p(f.addr)}${p(f.email)}${p(f.phone)}${f.coNo?p('Company number '+f.coNo):''}${v.vat!==''&&f.vatNo?p('VAT number '+f.vatNo):''}</div><div class="big">${isEg()?'Example':v.vat!==''?'VAT invoice':'Invoice'}</div></div>
   <div class="two"><div><small>Bill to</small>${p(v.to.name,1)}${p(v.to.addr)}${p(v.to.email)}</div><div>${[['Invoice number',v.no],['Invoice date',nice(v.issued)],['Work done on',nice(v.supply)],['Payment due',nice(v.due)]].filter(x=>x[1]).map(([k,s])=>`<small>${k}</small>${p(s,1)}`).join('')}</div></div>
+  ${vehRows(v.veh).length?`<div class="veh">${vehRows(v.veh).map(([k,s])=>`<div><small>${k}</small>${p(s,1)}</div>`).join('')}</div>`:''}
   <table><thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>${v.items.map((i,n)=>`<tr><td>${esc(i.d)}</td><td>${num(i.q)}</td><td>${m(cents(num(i.r)))}</td><td>${m(t.lines[n])}</td></tr>`).join('')}</tbody></table>
   <div class="tot">${t.disc||v.vat!==''?`<div><span>Subtotal</span><span>${m(t.sub)}</span></div>`:''}${t.disc?`<div><span>Discount ${num(v.disc)}%</span><span>${m(-t.disc)}</span></div>`:''}${v.vat!==''?`<div><span>VAT ${esc(v.vat)}%</span><span>${m(t.vat)}</span></div>`:''}<div class="due"><span>${v.status==='paid'?'Total paid':'Total due'}</span><span>${m(t.total)}</span></div></div>
   ${f.pay?p('How to pay',1)+p(f.pay)+'<br>':''}${p(v.note)}`;
   $('eg').hidden=!isEg();$('vatbox').hidden=v.vat==='';$('nologo').hidden=!f.logo;
-  $('dup').hidden=isEg()||!v.no||!all().some(x=>x.id!==v.id&&x.no===v.no);
+  $('vinbad').hidden=!v.veh.vin||/^[A-HJ-NPR-Z0-9]{17}$/.test(v.veh.vin);$('dup').hidden=isEg()||!v.no||!all().some(x=>x.id!==v.id&&x.no===v.no);
   const miss=[[f.name,'your name'],[f.addr,'your address'],[v.to.name,'client name'],[v.to.addr,'client address'],[v.no,'invoice number'],[t.total>0,'a price'],[f.pay,'how to pay you'],[v.vat===''||f.vatNo,'VAT number']].filter(x=>!x[0]).map(x=>x[1]);
   $('miss').textContent=miss.length?'Still to add: '+miss.join(', ')+'.':'';
   drawList();
@@ -295,9 +326,10 @@ function drawList(){
   $('owed').textContent=add(v=>v.status==='sent');$('paid').textContent=add(v=>v.status==='paid');
   $('v-list').textContent='Saved'+(L.length?' ('+L.length+')':'');
   $('clients').innerHTML=[...new Set(L.map(v=>v.to.name).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
-  const q=$('q').value.trim().toLowerCase(),F=L.filter(v=>(v.no+' '+v.to.name).toLowerCase().includes(q));
+  $('regs').innerHTML=[...new Set(L.map(v=>v.veh.reg).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
+  const q=$('q').value.trim().toLowerCase(),F=L.filter(v=>(v.no+' '+v.to.name+' '+v.veh.reg+' '+plate(v.veh.reg)).toLowerCase().includes(q));
   $('q').hidden=!L.length;
-  $('rows').innerHTML=F.map(v=>`<div class="row"><strong>${esc(v.to.name||'No client yet')}</strong><div class="amt">${money(totals(v).total,v.cur)}</div><span>${esc(v.no)}${v.due?', due '+nice(v.due):''}</span><span class="st ${late(v)?'late':''}">${late(v)?'Overdue':{draft:'Draft',sent:'Sent',paid:'Paid'}[v.status]||'Draft'}</span><div class="acts"><button data-a="open" data-id="${esc(v.id)}">Open</button>${v.status==='paid'?'':`<button data-a="${v.status==='sent'?'paid':'sent'}" data-id="${esc(v.id)}">Mark as ${v.status==='sent'?'paid':'sent'}</button>`}<button data-a="dup" data-id="${esc(v.id)}">Duplicate</button><button class="plain" data-a="del" data-id="${esc(v.id)}">Delete</button></div></div>`).join('')||`<p>${L.length?'Nothing matches that search.':'No invoices yet. Start one and it will be saved here as you type.'}</p>`;
+  $('rows').innerHTML=F.map(v=>`<div class="row"><strong>${esc(v.to.name||'No client yet')}</strong><div class="amt">${money(totals(v).total,v.cur)}</div><span>${esc(v.no)}${v.veh.reg?', '+esc(v.veh.reg):''}${v.due?', due '+nice(v.due):''}</span><span class="st ${late(v)?'late':''}">${late(v)?'Overdue':{draft:'Draft',sent:'Sent',paid:'Paid'}[v.status]||'Draft'}</span><div class="acts"><button data-a="open" data-id="${esc(v.id)}">Open</button>${v.status==='paid'?'':`<button data-a="${v.status==='sent'?'paid':'sent'}" data-id="${esc(v.id)}">Mark as ${v.status==='sent'?'paid':'sent'}</button>`}<button data-a="dup" data-id="${esc(v.id)}">Duplicate</button><button class="plain" data-a="del" data-id="${esc(v.id)}">Delete</button></div></div>`).join('')||`<p>${L.length?'Nothing matches that search.':'No invoices yet. Start one and it will be saved here as you type.'}</p>`;
 }
 function say(s){$('msg').textContent=s}
 function go(v){view=v;document.body.dataset.view=v;for(const k of['edit','look','list'])$('v-'+k).setAttribute('aria-pressed',k===v)}
@@ -307,12 +339,18 @@ const changed=()=>{draw();save()};
 $('edit').addEventListener('submit',e=>e.preventDefault());
 $('edit').addEventListener('input',e=>{
   const d=e.target.dataset;
-  if(d.k){set(d.k,e.target.value);
+  if(d.k){set(d.k,/^veh\.(reg|vin)$/.test(d.k)?e.target.value.toUpperCase().trim():e.target.value);
     if(d.k==='accent')for(const x of $('sw').children)x.setAttribute('aria-pressed',x.dataset.c===cur.accent);
     if(d.k==='to.name'&&!cur.to.addr){const o=all().find(v=>v.id!==cur.id&&v.to.name===cur.to.name&&v.to.addr);if(o){cur.to=copy(o.to);$('f-caddr').value=o.to.addr;$('f-cemail').value=o.to.email}}
   }else if(d.p)cur.items[+d.n][d.p]=e.target.value;else return;
   changed();
 });
+const plate=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+$('f-reg').addEventListener('change',()=>{
+  const x=cur.veh,o=x.reg&&all().find(v=>v.id!==cur.id&&plate(v.veh.reg)===plate(x.reg));
+  if(o&&!['vin','make','model','year','colour','fuel','cc'].some(k=>x[k])){cur.veh={...copy(o.veh),reg:x.reg,miles:x.miles};showVeh();changed()}
+});
+function showVeh(){for(const e of fields)if(e.dataset.k.startsWith('veh.'))e.value=get(e.dataset.k)}
 $('edit').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.rm){cur.items.splice(+b.dataset.rm,1);if(!cur.items.length)cur.items.push({d:'',q:'1',r:''});drawItems();changed()}
@@ -351,7 +389,7 @@ async function download(blob,name){
 }
 $('pdf').onclick=async()=>{
   if(!window.jspdf)return say('The PDF maker did not load. Check your connection and reopen the page.');
-  const odd=JSON.stringify([cur.from.name,cur.from.addr,cur.from.pay,cur.to,cur.items,cur.note,cur.no].map(x=>typeof x==='string'?flat(x):copy(x)),(k,x)=>typeof x==='string'?flat(x):x).match(/[^\x00-\xff€]/);
+  const odd=JSON.stringify([cur.from.name,cur.from.addr,cur.from.pay,cur.to,cur.veh,cur.items,cur.note,cur.no].map(x=>typeof x==='string'?flat(x):copy(x)),(k,x)=>typeof x==='string'?flat(x):x).match(/[^\x00-\xff€]/);
   if(odd)return say(`The PDF font cannot print "${odd[0]}". Remove or replace that character first.`);
   try{
     const blob=makePDF(cur,window.jspdf.jsPDF,isEg()).output('blob');
@@ -367,6 +405,23 @@ $('rows').onclick=e=>{
   if(a==='del'){gone=v;delete S.docs[v.id];touch(v.id);if(cur.id===v.id){cur=copy(example);fill()}else draw();
     $('toast').firstElementChild.textContent='Deleted '+(v.no||'invoice');$('toast').hidden=false;clearTimeout(go.t);go.t=setTimeout(()=>$('toast').hidden=true,8000)}
 };
+$('findbox').hidden=!LOOKUP_URL;
+$('find').onclick=async()=>{
+  const reg=plate(cur.veh.reg),id=cur.id,tell=t=>$('vmsg').textContent=t;
+  if(!/^[A-Z0-9]{2,8}$/.test(reg))return tell('Type a UK registration first.');
+  $('find').disabled=true;tell('Looking up '+reg+'...');
+  try{
+    const res=await fetch(LOOKUP_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reg}),signal:AbortSignal.timeout?.(15000)});
+    const x=await res.json();
+    if(cur.id!==id||plate(cur.veh.reg)!==reg)return tell('');
+    if(!res.ok)return tell(x.error||'The lookup did not work. Type the details in instead.');
+    const old=cur.veh,same=!old.found||old.found===reg;
+    cur.veh={...blankVeh(),...(same?{model:old.model,vin:old.vin,miles:old.miles}:{}),reg:old.reg,found:reg,make:x.make||'',year:String(x.year||''),colour:x.colour||'',fuel:x.fuel||'',cc:String(x.cc||'')};
+    showVeh();changed();
+    tell('Found it. Add the model, mileage and VIN yourself.'+(x.motExpiry?' MOT expires '+nice(x.motExpiry)+'.':''));
+  }catch{tell('Could not reach the lookup. Type the details in instead.')}
+  finally{$('find').disabled=false}
+};
 $('undo').onclick=()=>{if(gone){S.docs[gone.id]=gone;touch(gone.id);gone=null;draw()}$('toast').hidden=true};
 
 $('backup').onclick=()=>download(new Blob([JSON.stringify(S.docs)],{type:'application/json'}),'invoice backup '+day()+'.json').catch(()=>{});
@@ -377,7 +432,7 @@ $('f-restore').onchange=async e=>{
     for(const[id,v]of Object.entries(x)){
       if(id==='defaults'){if(!S.docs.defaults&&v.from)S.docs.defaults={...v,from:{...blankFrom(),...v.from}};continue}
       if(v?.id!==id||!Array.isArray(v.items)||!v.to||!v.from||S.docs[id])continue;
-      S.docs[id]={...v,from:{...blankFrom(),...v.from}};n++;
+      S.docs[id]=norm(v);n++;
     }
     keep();draw();$('bmsg').textContent=stored?`Restored ${n} invoice${n===1?'':'s'}. Any already here were left alone.`:'This browser is blocking storage, so the backup could not be kept.';
   }catch{$('bmsg').textContent='That file is not an invoice backup.'}
@@ -385,7 +440,7 @@ $('f-restore').onchange=async e=>{
 
 /* ---- start ---- */
 function start(d){
-  if(d?.cur?.items)cur={...d.cur,from:{...blankFrom(),...d.cur.from}};else if(S.docs[S.open])cur=copy(S.docs[S.open]);
+  if(d?.cur?.items)cur=norm(d.cur);else if(S.docs[S.open])cur=copy(S.docs[S.open]);
   fill();go(d?.view||'edit');
 }
 start();
